@@ -1,0 +1,156 @@
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { Mic, Send, Square } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+
+import { createVoiceSession } from "@/features/ai/api"
+import { Markdown } from "@/components/Markdown"
+import { PageHeader } from "@/components/PageHeader"
+import { Button } from "@/components/ui/button"
+import { useAutoGrow } from "@/hooks/useAutoGrow"
+import { errorMessage } from "@/lib/errors"
+import { cn } from "@/lib/utils"
+import { addMessage, threadTitle, type CoachMessage } from "./api"
+import { buildBrief } from "./brief"
+import { coachMessagesQuery, coachThreadsQuery } from "./queries"
+import { COACH_TOOLS, describeToolCall, runCoachTool } from "./tools"
+import type { VoiceStatus, VoiceTurn } from "./voice"
+import { useVoiceSession } from "./useVoiceSession"
+
+const STATUS_LINE: Partial<Record<VoiceStatus, string>> = {
+  listening: "Listening…",
+  thinking: "Thinking…",
+  speaking: "Speaking…",
+}
+
+export function CoachConversation({ threadId }: { threadId: string }) {
+  const queryClient = useQueryClient()
+  const messagesQuery = coachMessagesQuery(threadId)
+  const { data: messages } = useSuspenseQuery(messagesQuery)
+  const [draft, setDraft] = useState("")
+  const draftRef = useAutoGrow(draft)
+  const endRef = useRef<HTMLDivElement>(null)
+
+  async function saveTurn(turn: VoiceTurn) {
+    const message: CoachMessage = {
+      id: crypto.randomUUID(),
+      role: turn.role,
+      content: turn.content,
+      spoken: turn.spoken,
+      createdAt: turn.at,
+    }
+    const saved = queryClient.getQueryData(messagesQuery.queryKey) ?? []
+    // A spoken user turn can arrive after the reply to it, so keep time order.
+    queryClient.setQueryData(
+      messagesQuery.queryKey,
+      [...saved, message].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    )
+    const firstUserText = saved.find((m) => m.role === "user")?.content ?? turn.content
+    try {
+      await addMessage(threadId, message, threadTitle(firstUserText))
+      await queryClient.invalidateQueries({ queryKey: coachThreadsQuery.queryKey })
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
+  const voice = useVoiceSession({
+    getSecret: () =>
+      buildBrief(queryClient).then((brief) => createVoiceSession(brief, COACH_TOOLS)),
+    history: messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+      spoken: m.spoken,
+      at: m.createdAt,
+    })),
+    runTool: runCoachTool,
+    describeTool: describeToolCall,
+    onTurn: (turn) => void saveTurn(turn),
+  })
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages.length, voice.partial])
+
+  function send() {
+    const text = draft.trim()
+    if (!text) return
+    setDraft("")
+    void voice.sendText(text)
+  }
+
+  return (
+    <>
+      <PageHeader label="Coach">
+        <Link to="/coach/threads" className="text-xs text-muted-foreground hover:text-foreground">
+          Threads
+        </Link>
+      </PageHeader>
+
+      <div className="mt-4 flex flex-col gap-3">
+        {messages.map((m) =>
+          m.role === "user" ? (
+            <div
+              key={m.id}
+              className="ml-auto flex max-w-[85%] items-start gap-1.5 rounded-lg bg-input/40 px-3 py-2 text-[13px] whitespace-pre-wrap"
+            >
+              {m.spoken && <Mic size={11} className="mt-1 shrink-0 text-muted-foreground" />}
+              {m.content}
+            </div>
+          ) : (
+            <div key={m.id} className="flex items-start gap-1.5 text-[13px]">
+              {m.spoken && <Mic size={11} className="mt-1 shrink-0 text-muted-foreground" />}
+              <Markdown>{m.content}</Markdown>
+            </div>
+          ),
+        )}
+        {voice.partial && (
+          <div className="text-[13px]">
+            <Markdown>{voice.partial}</Markdown>
+          </div>
+        )}
+        {voice.activity && <p className="text-xs text-muted-foreground">{voice.activity}</p>}
+        {voice.micOn && STATUS_LINE[voice.status] && (
+          <p className="text-xs text-muted-foreground">{STATUS_LINE[voice.status]}</p>
+        )}
+        {voice.status === "error" && (
+          <div className="text-xs text-destructive">
+            <p>{voice.error}</p>
+            <Link to="/settings" className="underline">
+              Settings
+            </Link>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div className="sticky bottom-0 mt-4 flex items-end gap-2 bg-background pb-3">
+        <textarea
+          ref={draftRef}
+          aria-label="Message"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={1}
+          placeholder="Message your coach…"
+          className={cn(
+            "max-h-40 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-input",
+            "bg-input/30 p-2.5 text-[13px] outline-none focus-visible:border-ring",
+          )}
+        />
+        <Button size="icon" variant="outline" aria-label="Send" onClick={send}>
+          <Send />
+        </Button>
+        {voice.micOn ? (
+          <Button size="icon" variant="destructive" aria-label="End voice" onClick={voice.stop}>
+            <Square />
+          </Button>
+        ) : (
+          <Button size="icon" aria-label="Start voice" onClick={() => void voice.startVoice()}>
+            <Mic />
+          </Button>
+        )}
+      </div>
+    </>
+  )
+}

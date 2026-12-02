@@ -17,6 +17,9 @@ import { Route as ReflectRouteImport } from './routes/reflect'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TrendsRouteImport } from './routes/trends'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as CoachIndexRouteImport } from './routes/coach.index'
+import { Route as CoachThreadIdRouteImport } from './routes/coach.$threadId'
+import { Route as CoachThreadsRouteImport } from './routes/coach.threads'
 import { Route as RetroIndexRouteImport } from './routes/retro.index'
 import { Route as RetroAreaIdRouteImport } from './routes/retro.$areaId'
 
@@ -60,6 +63,21 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoachIndexRoute = CoachIndexRouteImport.update({
+  id: '/coach/',
+  path: '/coach/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachThreadIdRoute = CoachThreadIdRouteImport.update({
+  id: '/coach/$threadId',
+  path: '/coach/$threadId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachThreadsRoute = CoachThreadsRouteImport.update({
+  id: '/coach/threads',
+  path: '/coach/threads',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RetroIndexRoute = RetroIndexRouteImport.update({
   id: '/retro/',
   path: '/retro/',
@@ -80,7 +98,10 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/trends': typeof TrendsRoute
   '/welcome': typeof WelcomeRoute
+  '/coach/$threadId': typeof CoachThreadIdRoute
+  '/coach/threads': typeof CoachThreadsRoute
   '/retro/$areaId': typeof RetroAreaIdRoute
+  '/coach/': typeof CoachIndexRoute
   '/retro/': typeof RetroIndexRoute
 }
 export interface FileRoutesByTo {
@@ -92,7 +113,10 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/trends': typeof TrendsRoute
   '/welcome': typeof WelcomeRoute
+  '/coach/$threadId': typeof CoachThreadIdRoute
+  '/coach/threads': typeof CoachThreadsRoute
   '/retro/$areaId': typeof RetroAreaIdRoute
+  '/coach': typeof CoachIndexRoute
   '/retro': typeof RetroIndexRoute
 }
 export interface FileRoutesById {
@@ -105,7 +129,10 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/trends': typeof TrendsRoute
   '/welcome': typeof WelcomeRoute
+  '/coach/$threadId': typeof CoachThreadIdRoute
+  '/coach/threads': typeof CoachThreadsRoute
   '/retro/$areaId': typeof RetroAreaIdRoute
+  '/coach/': typeof CoachIndexRoute
   '/retro/': typeof RetroIndexRoute
 }
 export interface FileRouteTypes {
@@ -119,7 +146,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trends'
     | '/welcome'
+    | '/coach/$threadId'
+    | '/coach/threads'
     | '/retro/$areaId'
+    | '/coach/'
     | '/retro/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -131,7 +161,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trends'
     | '/welcome'
+    | '/coach/$threadId'
+    | '/coach/threads'
     | '/retro/$areaId'
+    | '/coach'
     | '/retro'
   id:
     | '__root__'
@@ -143,7 +176,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trends'
     | '/welcome'
+    | '/coach/$threadId'
+    | '/coach/threads'
     | '/retro/$areaId'
+    | '/coach/'
     | '/retro/'
   fileRoutesById: FileRoutesById
 }
@@ -156,7 +192,10 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TrendsRoute: typeof TrendsRoute
   WelcomeRoute: typeof WelcomeRoute
+  CoachThreadIdRoute: typeof CoachThreadIdRoute
+  CoachThreadsRoute: typeof CoachThreadsRoute
   RetroAreaIdRoute: typeof RetroAreaIdRoute
+  CoachIndexRoute: typeof CoachIndexRoute
   RetroIndexRoute: typeof RetroIndexRoute
 }
 
@@ -218,6 +257,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach/': {
+      id: '/coach/'
+      path: '/coach'
+      fullPath: '/coach/'
+      preLoaderRoute: typeof CoachIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coach/$threadId': {
+      id: '/coach/$threadId'
+      path: '/coach/$threadId'
+      fullPath: '/coach/$threadId'
+      preLoaderRoute: typeof CoachThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coach/threads': {
+      id: '/coach/threads'
+      path: '/coach/threads'
+      fullPath: '/coach/threads'
+      preLoaderRoute: typeof CoachThreadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/retro/': {
       id: '/retro/'
       path: '/retro'
@@ -244,7 +304,10 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TrendsRoute: TrendsRoute,
   WelcomeRoute: WelcomeRoute,
+  CoachThreadIdRoute: CoachThreadIdRoute,
+  CoachThreadsRoute: CoachThreadsRoute,
   RetroAreaIdRoute: RetroAreaIdRoute,
+  CoachIndexRoute: CoachIndexRoute,
   RetroIndexRoute: RetroIndexRoute,
 }
 export const routeTree = rootRouteImport
