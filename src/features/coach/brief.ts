@@ -1,4 +1,4 @@
-// What the voice coach knows before the first question: how to behave, plus a
+// What the assistant knows before the first question: how to behave, plus a
 // snapshot of goals, tasks, the project and the retro areas.
 
 import type { QueryClient } from "@tanstack/react-query"
@@ -14,7 +14,7 @@ import type { RetroArea } from "@/features/retro/api"
 import type { Task } from "@/features/tasks/api"
 import { openTaskLines } from "./tools"
 
-export const COACH_INSTRUCTIONS = `You are the owner's personal coach, talking with them about their own journal, habits, tasks and retrospectives.
+export const COACH_INSTRUCTIONS = `You are the owner's personal assistant. You help them plan their days and weeks, keep on top of their tasks and priorities, and answer questions about their own journal, habits, tasks and retrospectives.
 - Look things up with your tools before answering questions about their history; do not guess.
 - Say which dates an answer came from.
 - You can only read. Never claim to have changed, added or completed anything.

@@ -125,7 +125,7 @@ function Navigation() {
         icon={<Moon size={16} className={ACCENT} />}
         label="Evening reflection"
       />
-      <NavCard to="/coach" icon={<Mic size={16} className={ACCENT} />} label="Coach" />
+      <NavCard to="/coach" icon={<Mic size={16} className={ACCENT} />} label="Assistant" />
       <NavCard to="/trends" icon={<TrendingUp size={16} className={ACCENT} />} label="Trends" />
       <RetroNavCard />
       <NavCard

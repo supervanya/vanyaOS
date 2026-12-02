@@ -27,6 +27,9 @@ vi.mock("./useVoiceSession", () => ({
   useVoiceSession: vi.fn<typeof import("./useVoiceSession").useVoiceSession>(),
 }))
 
+// jsdom has no canvas; the orb draws nothing without one.
+vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+
 type Session = ReturnType<typeof useVoiceSession>
 type Options = Parameters<typeof useVoiceSession>[0]
 
@@ -37,6 +40,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   activity: null,
   partial: "",
   micOn: false,
+  level: () => 0,
   startVoice: () => Promise.resolve(),
   sendText,
   stop: () => undefined,
@@ -191,6 +195,11 @@ describe("CoachConversation", () => {
     setup({ micOn: true, status: "listening" })
     expect(screen.getByLabelText("End voice")).toBeTruthy()
     expect(screen.queryByLabelText("Start voice")).toBeNull()
-    expect(screen.getByText("Listening…")).toBeTruthy()
+    expect(screen.getByText("You")).toBeTruthy()
+  })
+
+  it("names the assistant while it is speaking", () => {
+    setup({ micOn: true, status: "speaking" })
+    expect(screen.getByText("Assistant", { selector: "output" })).toBeTruthy()
   })
 })

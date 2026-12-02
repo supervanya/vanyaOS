@@ -14,7 +14,7 @@ function CoachThreads() {
 
   return (
     <>
-      <PageHeader back={{ to: "/coach", label: "Coach" }} label="Conversations" />
+      <PageHeader back={{ to: "/coach", label: "Assistant" }} label="Conversations" />
       <div className="mt-4 flex flex-col gap-2">
         {threads.length === 0 && (
           <p className="text-[13px] text-muted-foreground">No conversations yet.</p>

@@ -17,12 +17,12 @@ import { coachMessagesQuery, coachThreadsQuery } from "./queries"
 import { COACH_TOOLS, describeToolCall, runCoachTool } from "./tools"
 import type { VoiceStatus, VoiceTurn } from "./voice"
 import { useVoiceSession } from "./useVoiceSession"
+import { VoiceOrb, type OrbMode } from "./VoiceOrb"
 
-const STATUS_LINE: Partial<Record<VoiceStatus, string>> = {
-  connecting: "Connecting…",
-  listening: "Listening…",
-  thinking: "Thinking…",
-  speaking: "Speaking…",
+const ORB_MODE: Partial<Record<VoiceStatus, OrbMode>> = {
+  listening: "you",
+  thinking: "thinking",
+  speaking: "assistant",
 }
 
 export function CoachConversation({ threadId }: { threadId: string }) {
@@ -90,9 +90,11 @@ export function CoachConversation({ threadId }: { threadId: string }) {
     if (sent) setDraft((current) => (current.trim() === text ? "" : current))
   }
 
+  const orbMode = voice.micOn ? ORB_MODE[voice.status] : undefined
+
   return (
     <>
-      <PageHeader label="Coach">
+      <PageHeader label="Assistant">
         <Link to="/coach/threads" className="text-xs text-muted-foreground hover:text-foreground">
           Threads
         </Link>
@@ -121,8 +123,8 @@ export function CoachConversation({ threadId }: { threadId: string }) {
           </div>
         )}
         {voice.activity && <p className="text-xs text-muted-foreground">{voice.activity}</p>}
-        {(voice.micOn || voice.status === "connecting") && STATUS_LINE[voice.status] && (
-          <p className="text-xs text-muted-foreground">{STATUS_LINE[voice.status]}</p>
+        {voice.status === "connecting" && (
+          <p className="text-xs text-muted-foreground">Connecting…</p>
         )}
         {voice.status === "error" && (
           <div className="text-xs text-destructive">
@@ -135,43 +137,46 @@ export function CoachConversation({ threadId }: { threadId: string }) {
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-0 mt-4 flex items-end gap-2 bg-background pb-3">
-        <textarea
-          ref={draftRef}
-          aria-label="Message"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              void send()
-            }
-          }}
-          rows={1}
-          placeholder="Message your coach…"
-          className={cn(
-            "max-h-40 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-input",
-            "bg-input/30 p-2.5 text-[13px] outline-none focus-visible:border-ring",
+      <div className="sticky bottom-0 mt-4 bg-background pb-3">
+        {orbMode && <VoiceOrb mode={orbMode} getLevel={voice.level} />}
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={draftRef}
+            aria-label="Message"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void send()
+              }
+            }}
+            rows={1}
+            placeholder="Message your assistant…"
+            className={cn(
+              "max-h-40 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-input",
+              "bg-input/30 p-2.5 text-[13px] outline-none focus-visible:border-ring",
+            )}
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Send"
+            disabled={sending}
+            onClick={() => void send()}
+          >
+            <Send />
+          </Button>
+          {voice.micOn ? (
+            <Button size="icon" variant="destructive" aria-label="End voice" onClick={voice.stop}>
+              <Square />
+            </Button>
+          ) : (
+            <Button size="icon" aria-label="Start voice" onClick={() => void voice.startVoice()}>
+              <Mic />
+            </Button>
           )}
-        />
-        <Button
-          size="icon"
-          variant="outline"
-          aria-label="Send"
-          disabled={sending}
-          onClick={() => void send()}
-        >
-          <Send />
-        </Button>
-        {voice.micOn ? (
-          <Button size="icon" variant="destructive" aria-label="End voice" onClick={voice.stop}>
-            <Square />
-          </Button>
-        ) : (
-          <Button size="icon" aria-label="Start voice" onClick={() => void voice.startVoice()}>
-            <Mic />
-          </Button>
-        )}
+        </div>
       </div>
     </>
   )

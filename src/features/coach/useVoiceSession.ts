@@ -4,6 +4,7 @@
 // What happens to each event is decided in ./voice; this carries it out.
 
 import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { listenTo, loudness } from "./loudness"
 import { initialVoiceState, reduceVoiceEvent, type VoiceStatus, type VoiceTurn } from "./voice"
 
 const CALLS_URL = "https://api.openai.com/v1/realtime/calls"
@@ -21,6 +22,8 @@ type Connection = {
   ready: Promise<void>
   mic: MediaStream | null
   wakeLock: WakeLockSentinel | null
+  /** Loudness of each side, once the microphone is open. */
+  meters: { context: AudioContext; mic: AnalyserNode; reply: AnalyserNode | null } | null
 }
 
 const send = (c: Connection, event: object) => c.channel.send(JSON.stringify(event))
@@ -33,6 +36,7 @@ function close(c: Connection) {
   c.audio.srcObject = null
   for (const track of c.mic?.getTracks() ?? []) track.stop()
   void c.wakeLock?.release()
+  void c.meters?.context.close()
 }
 
 const historyItem = ({ role, content }: VoiceTurn) => ({
@@ -56,6 +60,8 @@ export function useVoiceSession(options: {
   activity: string | null
   partial: string
   micOn: boolean
+  /** How loud whoever is talking is right now, from 0 to 1. */
+  level: () => number
   startVoice: () => Promise<void>
   /** Resolves false when the text could not be handed to the session. */
   sendText: (text: string) => Promise<boolean>
@@ -155,6 +161,7 @@ export function useVoiceSession(options: {
       ready: establish().then(() => apply(c, { type: "local.connected" })),
       mic: null,
       wakeLock: null,
+      meters: null,
     }
     apply(c, { type: "local.connecting" })
     setConn(c)
@@ -173,6 +180,13 @@ export function useVoiceSession(options: {
         return
       }
       c.mic = mic
+      const context = new AudioContext()
+      const reply = c.audio.srcObject
+      c.meters = {
+        context,
+        mic: listenTo(context, mic),
+        reply: reply instanceof MediaStream ? listenTo(context, reply) : null,
+      }
       c.wakeLock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null
       await c.sender.replaceTrack(mic.getAudioTracks()[0] ?? null)
       c.closed.signal.throwIfAborted()
@@ -240,6 +254,10 @@ export function useVoiceSession(options: {
     activity: tool ? describeTool(tool.name, tool.argsJson) : null,
     partial: state.partial,
     micOn,
+    level: () => {
+      const meter = state.status === "speaking" ? conn?.meters?.reply : conn?.meters?.mic
+      return meter ? loudness(meter) : 0
+    },
     startVoice,
     sendText,
     stop,
