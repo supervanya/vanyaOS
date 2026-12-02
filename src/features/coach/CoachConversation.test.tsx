@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { addMessage, type CoachMessage } from "./api"
@@ -29,7 +30,7 @@ vi.mock("./useVoiceSession", () => ({
 type Session = ReturnType<typeof useVoiceSession>
 type Options = Parameters<typeof useVoiceSession>[0]
 
-const sendText = vi.fn<Session["sendText"]>(() => Promise.resolve())
+const sendText = vi.fn<Session["sendText"]>(() => Promise.resolve(true))
 const session = (over: Partial<Session> = {}): Session => ({
   status: "idle",
   error: null,
@@ -90,13 +91,42 @@ describe("CoachConversation", () => {
     expect(screen.getByText("hello coach").closest("div")?.className).toContain("ml-auto")
   })
 
-  it("sends typed text through sendText and clears the box", () => {
+  it("sends typed text through sendText and clears the box", async () => {
     setup()
     const box = screen.getByLabelText("Message")
     fireEvent.change(box, { target: { value: "what now?" } })
     fireEvent.click(screen.getByLabelText("Send"))
     expect(sendText).toHaveBeenCalledWith("what now?")
-    expect((box as HTMLTextAreaElement).value).toBe("")
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""))
+  })
+
+  it("keeps the typed text when it could not be sent", async () => {
+    sendText.mockResolvedValueOnce(false)
+    setup()
+    const box = screen.getByLabelText("Message")
+    fireEvent.change(box, { target: { value: "what now?" } })
+    fireEvent.click(screen.getByLabelText("Send"))
+    await waitFor(() => expect(sendText).toHaveBeenCalled())
+    expect((box as HTMLTextAreaElement).value).toBe("what now?")
+  })
+
+  it("sends on Enter, but not on Shift+Enter or during IME composition", async () => {
+    setup()
+    const box = screen.getByLabelText("Message")
+    fireEvent.change(box, { target: { value: "hi" } })
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true })
+    expect(sendText).not.toHaveBeenCalled()
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(sendText).toHaveBeenCalledWith("hi"))
+  })
+
+  it("rolls the message back out of the cache and toasts when saving fails", async () => {
+    vi.mocked(addMessage).mockRejectedValueOnce(new Error("offline"))
+    const client = setup({}, [])
+    options.onTurn({ role: "user", content: "hi", spoken: false, at: "2026-12-02T09:00:00Z" })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("offline"))
+    expect(client.getQueryData(coachMessagesQuery("t1").queryKey)).toEqual([])
   })
 
   it("saves a turn from onTurn with the thread title from the first user message", async () => {

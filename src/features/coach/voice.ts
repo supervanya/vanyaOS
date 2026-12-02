@@ -28,10 +28,18 @@ export type VoiceState = {
   tools: ToolCall[]
   /** When each user utterance ended, by item id, until its transcript arrives. */
   speechEnded: Record<string, string>
+  /** A response is running: the server refuses another until it is done. */
+  responding: boolean
+  /** A reply to ask for once no response is running and no lookup is pending. */
+  owed: Modality | null
 }
 
+type Modality = "text" | "audio"
+
 export type VoiceEffect =
-  { type: "turn"; turn: VoiceTurn } | ({ type: "tool" } & ToolCall) | { type: "stopPlayback" }
+  | { type: "turn"; turn: VoiceTurn }
+  | ({ type: "tool" } & ToolCall)
+  | { type: "respond"; modality: Modality }
 
 type Result = { state: VoiceState; effects: VoiceEffect[] }
 
@@ -42,6 +50,8 @@ export const initialVoiceState: VoiceState = {
   spoken: false,
   tools: [],
   speechEnded: {},
+  responding: false,
+  owed: null,
 }
 
 const MIC_REFUSED = "Microphone access was refused. Allow it in the browser's site settings."
@@ -70,19 +80,21 @@ export function reduceVoiceEvent(state: VoiceState, event: unknown, now: string)
     case "local.typed": {
       if (typeof event.text !== "string") return unchanged
       const turn: VoiceTurn = { role: "user", content: event.text, spoken: false, at: now }
-      return { state: { ...state, status: "thinking" }, effects: [{ type: "turn", turn }] }
+      return requestReply({
+        state: { ...state, status: "thinking", owed: "text" },
+        effects: [{ type: "turn", turn }],
+      })
     }
 
     case "local.toolDone": {
       const tools = state.tools.filter((tool) => tool.callId !== event.callId)
-      return { state: { ...state, tools }, effects: [] }
+      const owed = state.owed ?? (event.modality === "text" ? "text" : "audio")
+      return requestReply({ state: { ...state, tools, owed }, effects: [] })
     }
 
+    // Over WebRTC the server stops and truncates a reply the user talks over.
     case "input_audio_buffer.speech_started":
-      return {
-        state: { ...state, status: "listening" },
-        effects: state.status === "speaking" ? [{ type: "stopPlayback" }] : [],
-      }
+      return { state: { ...state, status: "listening" }, effects: [] }
 
     // A transcript can arrive after the reply: the turn is dated by when the
     // speech ended, so it still sorts first.
@@ -126,17 +138,20 @@ export function reduceVoiceEvent(state: VoiceState, event: unknown, now: string)
       }
       const tool = { callId, name, argsJson }
       return {
-        state: { ...state, status: "thinking", tools: [...state.tools, tool] },
+        state: { ...state, status: "thinking", responding: true, tools: [...state.tools, tool] },
         effects: [{ type: "tool", ...tool }],
       }
     }
+
+    case "response.created":
+      return { state: { ...state, responding: true }, effects: [] }
 
     // Spoken audio plays on after the response is done, until
     // output_audio_buffer.stopped; a lookup keeps the model thinking.
     case "response.done": {
       const status =
         state.tools.length > 0 || state.status === "speaking" ? state.status : "listening"
-      return endReply({ ...state, status }, state, now)
+      return requestReply(endReply({ ...state, status, responding: false }, state, now))
     }
 
     case "output_audio_buffer.stopped":
@@ -147,7 +162,8 @@ export function reduceVoiceEvent(state: VoiceState, event: unknown, now: string)
     case "error": {
       const message = isRecord(event.error) ? event.error.message : null
       const error = typeof message === "string" ? message : "The voice service reported an error."
-      return { state: { ...state, status: "error", error }, effects: [] }
+      // The failed event may be our response request, which then never runs.
+      return { state: { ...state, status: "error", error, responding: false }, effects: [] }
     }
 
     default:
@@ -161,4 +177,12 @@ function endReply(next: VoiceState, prev: VoiceState, now: string): Result {
   if (!prev.partial) return { state, effects: [] }
   const turn: VoiceTurn = { role: "assistant", content: prev.partial, spoken: prev.spoken, at: now }
   return { state, effects: [{ type: "turn", turn }] }
+}
+
+function requestReply({ state, effects }: Result): Result {
+  if (!state.owed || state.responding || state.tools.length > 0) return { state, effects }
+  return {
+    state: { ...state, status: "thinking", responding: true, owed: null },
+    effects: [...effects, { type: "respond", modality: state.owed }],
+  }
 }

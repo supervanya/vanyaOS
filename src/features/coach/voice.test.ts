@@ -26,6 +26,14 @@ const transcript = (itemId: string, text: string) => ({
   item_id: itemId,
   transcript: text,
 })
+const responseCreated = { type: "response.created", response: { status: "in_progress" } }
+const typed = (text: string) => ({ type: "local.typed", text })
+const toolDone = (callId: string, modality = "text") => ({
+  type: "local.toolDone",
+  callId,
+  modality,
+})
+const responds = (effects: VoiceEffect[]) => effects.filter((effect) => effect.type === "respond")
 const functionCall = {
   type: "response.output_item.done",
   item: {
@@ -85,11 +93,11 @@ describe("reduceVoiceEvent", () => {
     ])
     expect(spoken.state.partial).toBe("")
 
-    const typed = run([textDelta("Two things."), responseDone()])
-    expect(turns(typed.effects)).toEqual([
+    const written = run([textDelta("Two things."), responseDone()])
+    expect(turns(written.effects)).toEqual([
       { role: "assistant", content: "Two things.", spoken: false, at: at(1) },
     ])
-    expect(typed.state).toMatchObject({ partial: "", status: "listening" })
+    expect(written.state).toMatchObject({ partial: "", status: "listening" })
   })
 
   it("saves nothing for a response without text", () => {
@@ -123,10 +131,7 @@ describe("reduceVoiceEvent", () => {
       { callId: "call_1", name: "get_tasks", argsJson: '{"status":"open"}' },
     ])
 
-    const answered = run(
-      [responseDone(), { type: "local.toolDone", callId: "call_1" }],
-      called.state,
-    )
+    const answered = run([responseDone(), toolDone("call_1")], called.state)
     expect(answered.state.status).toBe("thinking")
     expect(answered.state.tools).toEqual([])
   })
@@ -136,18 +141,51 @@ describe("reduceVoiceEvent", () => {
     expect(run([incomplete])).toEqual({ state: initialVoiceState, effects: [] })
   })
 
-  it("stops playback when the user talks over the reply", () => {
-    const { state, effects } = run([
-      audioDelta("Two thi"),
-      { type: "input_audio_buffer.speech_started", item_id: "u2" },
+  it("asks for the reply to a lookup only once the response that called it is done", () => {
+    const answered = run([responseCreated, functionCall, toolDone("call_1", "audio")])
+    expect(responds(answered.effects)).toEqual([])
+    expect(responds(run([responseDone()], answered.state).effects)).toEqual([
+      { type: "respond", modality: "audio" },
     ])
-    expect(effects).toEqual([{ type: "stopPlayback" }])
-    expect(state.status).toBe("listening")
   })
 
-  it("listens without stopping playback when nothing is playing", () => {
+  it("asks for the reply to a lookup that finishes after its response", () => {
+    const { effects } = run([responseCreated, functionCall, responseDone(), toolDone("call_1")])
+    expect(responds(effects)).toEqual([{ type: "respond", modality: "text" }])
+  })
+
+  it("waits for every lookup of a response before asking for the reply", () => {
+    const second = { ...functionCall, item: { ...functionCall.item, call_id: "call_2" } }
+    const first = run([responseCreated, functionCall, second, responseDone(), toolDone("call_1")])
+    expect(responds(first.effects)).toEqual([])
+    expect(responds(run([toolDone("call_2")], first.state).effects)).toHaveLength(1)
+  })
+
+  it("asks for a text reply to typed text at once when nothing is running", () => {
+    const { effects } = run([typed("hi"), typed("again")])
+    expect(responds(effects)).toEqual([{ type: "respond", modality: "text" }])
+  })
+
+  it("asks for the reply to text typed during a response once it ends", () => {
+    const busy = run([responseCreated, audioDelta("Two thi"), typed("what slipped?")])
+    expect(responds(busy.effects)).toEqual([])
+    expect(responds(run([responseDone()], busy.state).effects)).toEqual([
+      { type: "respond", modality: "text" },
+    ])
+  })
+
+  it("stops waiting on a response the server refused", () => {
+    const { effects } = run([
+      responseCreated,
+      { type: "error", error: { message: "Conversation already has an active response." } },
+      typed("hi"),
+    ])
+    expect(responds(effects)).toEqual([{ type: "respond", modality: "text" }])
+  })
+
+  it("listens when the user talks over the reply", () => {
     const { state, effects } = run([
-      textDelta("Two"),
+      audioDelta("Two thi"),
       { type: "input_audio_buffer.speech_started", item_id: "u2" },
     ])
     expect(effects).toEqual([])
@@ -183,7 +221,7 @@ describe("reduceVoiceEvent", () => {
   })
 
   it("saves typed text as an unspoken user turn and waits for the reply", () => {
-    const { state, effects } = run([{ type: "local.typed", text: "what slipped?" }])
+    const { state, effects } = run([typed("what slipped?")])
     expect(turns(effects)).toEqual([
       { role: "user", content: "what slipped?", spoken: false, at: at(0) },
     ])

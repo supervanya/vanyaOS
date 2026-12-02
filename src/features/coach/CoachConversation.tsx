@@ -49,10 +49,14 @@ export function CoachConversation({ threadId }: { threadId: string }) {
     const firstUserText = saved.find((m) => m.role === "user")?.content ?? turn.content
     try {
       await addMessage(threadId, message, threadTitle(firstUserText))
-      await queryClient.invalidateQueries({ queryKey: coachThreadsQuery.queryKey })
     } catch (err) {
+      queryClient.setQueryData(messagesQuery.queryKey, (list) =>
+        list?.filter((m) => m.id !== message.id),
+      )
       toast.error(errorMessage(err))
+      return
     }
+    await queryClient.invalidateQueries({ queryKey: coachThreadsQuery.queryKey })
   }
 
   const voice = useVoiceSession({
@@ -73,11 +77,11 @@ export function CoachConversation({ threadId }: { threadId: string }) {
     endRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages.length, voice.partial])
 
-  function send() {
+  async function send() {
     const text = draft.trim()
     if (!text) return
-    setDraft("")
-    void voice.sendText(text)
+    // Keep the text when it could not be sent, so it can be sent again.
+    if (await voice.sendText(text)) setDraft("")
   }
 
   return (
@@ -131,6 +135,12 @@ export function CoachConversation({ threadId }: { threadId: string }) {
           aria-label="Message"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void send()
+            }
+          }}
           rows={1}
           placeholder="Message your coach…"
           className={cn(
@@ -138,7 +148,7 @@ export function CoachConversation({ threadId }: { threadId: string }) {
             "bg-input/30 p-2.5 text-[13px] outline-none focus-visible:border-ring",
           )}
         />
-        <Button size="icon" variant="outline" aria-label="Send" onClick={send}>
+        <Button size="icon" variant="outline" aria-label="Send" onClick={() => void send()}>
           <Send />
         </Button>
         {voice.micOn ? (

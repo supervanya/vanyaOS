@@ -57,7 +57,8 @@ export function useVoiceSession(options: {
   partial: string
   micOn: boolean
   startVoice: () => Promise<void>
-  sendText: (text: string) => Promise<void>
+  /** Resolves false when the text could not be handed to the session. */
+  sendText: (text: string) => Promise<boolean>
   stop: () => void
 } {
   const { getSecret, history, runTool, describeTool, onTurn } = options
@@ -71,24 +72,25 @@ export function useVoiceSession(options: {
     const result = reduceVoiceEvent(latest.current, event, new Date().toISOString())
     latest.current = result.state
     setState(result.state)
-    // `stopPlayback` needs nothing here: over WebRTC the server truncates the
-    // reply and stops its audio itself when the user talks over it.
     for (const effect of result.effects) {
       if (effect.type === "turn") onTurn(effect.turn)
       else if (effect.type === "tool") void answer(c, effect.callId, effect.name, effect.argsJson)
+      else send(c, { type: "response.create", response: { output_modalities: [effect.modality] } })
     }
   }
 
   async function answer(c: Connection, callId: string, name: string, argsJson: string) {
-    const output = await runTool(name, argsJson)
-    if (c.closed.signal.aborted) return
-    send(c, {
-      type: "conversation.item.create",
-      item: { type: "function_call_output", call_id: callId, output },
-    })
-    apply(c, { type: "local.toolDone", callId })
-    if (latest.current.tools.length > 0) return
-    send(c, { type: "response.create", response: c.mic ? {} : { output_modalities: ["text"] } })
+    try {
+      const output = await runTool(name, argsJson)
+      if (c.closed.signal.aborted) return
+      send(c, {
+        type: "conversation.item.create",
+        item: { type: "function_call_output", call_id: callId, output },
+      })
+      apply(c, { type: "local.toolDone", callId, modality: c.mic ? "audio" : "text" })
+    } catch (err) {
+      fail(c, err)
+    }
   }
 
   function fail(c: Connection, error: unknown) {
@@ -121,10 +123,6 @@ export function useVoiceSession(options: {
     const { sender } = pc.addTransceiver("audio", { direction: "sendrecv" })
     const channel = pc.createDataChannel("oai-events")
     const closed = new AbortController()
-    const opened = new Promise<void>((resolve, reject) => {
-      channel.addEventListener("open", () => resolve(), { once: true })
-      closed.signal.addEventListener("abort", () => reject(new Error("Voice stopped.")))
-    })
     const establish = async () => {
       const secret = await getSecret()
       const offer = await pc.createOffer()
@@ -137,7 +135,13 @@ export function useVoiceSession(options: {
       })
       if (!res.ok) throw new Error(`OpenAI refused the voice connection (${res.status}).`)
       await pc.setRemoteDescription({ type: "answer", sdp: await res.text() })
-      await opened
+      closed.signal.throwIfAborted()
+      if (channel.readyState !== "open") {
+        await new Promise((resolve, reject) => {
+          channel.addEventListener("open", resolve, { once: true })
+          closed.signal.addEventListener("abort", reject, { once: true })
+        })
+      }
       for (const turn of history.slice(-HISTORY_TURNS)) {
         channel.send(JSON.stringify(historyItem(turn)))
       }
@@ -162,9 +166,15 @@ export function useVoiceSession(options: {
     try {
       await c.ready
       if (c.mic) return
-      c.mic = await navigator.mediaDevices.getUserMedia({ audio: true })
-      c.wakeLock = await navigator.wakeLock.request("screen").catch(() => null)
-      await c.sender.replaceTrack(c.mic.getAudioTracks()[0] ?? null)
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Another call opened it first, or the session ended while we asked.
+      if (c.mic || c.closed.signal.aborted) {
+        for (const track of mic.getTracks()) track.stop()
+        return
+      }
+      c.mic = mic
+      c.wakeLock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null
+      await c.sender.replaceTrack(mic.getAudioTracks()[0] ?? null)
       c.closed.signal.throwIfAborted()
       setMicOn(true)
     } catch (err) {
@@ -180,15 +190,23 @@ export function useVoiceSession(options: {
         type: "conversation.item.create",
         item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
       })
-      send(c, { type: "response.create", response: { output_modalities: ["text"] } })
       apply(c, { type: "local.typed", text })
+      return true
     } catch (err) {
       fail(c, err)
+      return false
     }
   }
 
   const onMessage = useEffectEvent((c: Connection, data: unknown) => {
-    if (typeof data === "string") apply(c, JSON.parse(data))
+    if (typeof data !== "string") return
+    let event: unknown
+    try {
+      event = JSON.parse(data)
+    } catch {
+      return
+    }
+    apply(c, event)
   })
   const onLost = useEffectEvent((c: Connection) =>
     fail(c, new Error("The voice connection was lost.")),
