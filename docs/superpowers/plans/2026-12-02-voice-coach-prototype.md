@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-02-voice-coach-design.md` — the section "First build: a minimal prototype" wins wherever it differs from the rest.
 
+**Where execution diverged:** tasks ran sequentially, not in parallel. The `stopPlayback` effect was dropped: OpenAI truncates the output itself when the user talks over a reply on WebRTC. `sendText` returns `Promise<boolean>`. The reducer gained `local.connecting` and `local.typed` events and a `respond` effect, so a reply is requested only when no response is in flight and no lookup is pending. `VoiceState` tracks the pending tool calls (`tools`) instead of an `activity` string; the hook derives `activity` from the newest one.
+
 ## Global Constraints
 
 - No new npm dependencies. `ai-coach` keeps `ai@5`; only one action is added to it.

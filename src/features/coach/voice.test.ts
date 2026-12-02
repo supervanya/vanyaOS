@@ -192,6 +192,28 @@ describe("reduceVoiceEvent", () => {
     expect(state.status).toBe("listening")
   })
 
+  it("makes a new state for speech that starts while already listening", () => {
+    const start = reduceVoiceEvent(initialVoiceState, { type: "local.connected" }, at(0)).state
+    const { state } = reduceVoiceEvent(start, { type: "input_audio_buffer.speech_started" }, at(1))
+    expect(state).not.toBe(start)
+    expect(state.status).toBe("listening")
+  })
+
+  it("shows why a response failed, keeping what was said so far", () => {
+    const failed = (status_details: unknown) => ({
+      type: "response.done",
+      response: { status: "failed", status_details },
+    })
+    const quota = run([textDelta("Hel"), failed({ error: { message: "Quota exceeded." } })])
+    expect(quota.state).toMatchObject({
+      status: "error",
+      error: "Quota exceeded.",
+      responding: false,
+    })
+    expect(turns(quota.effects)).toHaveLength(1)
+    expect(run([failed(null)]).state).toMatchObject({ status: "error", error: "The reply failed." })
+  })
+
   it("shows a server error", () => {
     const { state } = run([
       { type: "error", error: { type: "invalid_request_error", message: "Bad item." } },

@@ -7,7 +7,7 @@ import { morningQuery } from "@/features/entries/queries"
 import { projectsQuery } from "@/features/projects/queries"
 import { latestRetroDatesQuery, retroAreasQuery } from "@/features/retro/queries"
 import { tasksQuery } from "@/features/tasks/queries"
-import { defaultEntryDate, todayISO } from "@/lib/dates"
+import { defaultEntryDate, isoFromDate, todayISO } from "@/lib/dates"
 import type { Goal } from "@/lib/config"
 import type { Project } from "@/features/projects/api"
 import type { RetroArea } from "@/features/retro/api"
@@ -56,7 +56,7 @@ export function formatBrief(data: BriefData, today: string): string {
     .filter((a) => !a.archived)
     .map((a) => {
       const lastRun = data.retroDates[a.id]
-      return `- ${a.label}: ${lastRun ? `last run ${lastRun.slice(0, 10)}` : "never run"}`
+      return `- ${a.label}: ${lastRun ? `last run ${isoFromDate(new Date(lastRun))}` : "never run"}`
     })
   const section = (heading: string, lines: string[], empty: string) =>
     `## ${heading}\n${lines.length ? lines.join("\n") : empty}`

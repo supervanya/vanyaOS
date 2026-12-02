@@ -8,7 +8,7 @@ import { buildSignal } from "@/features/retro/intake"
 import { listTasks, type Task } from "@/features/tasks/api"
 import { loadTrendSeries } from "@/features/trends/api"
 import { bucketize, type Point } from "@/features/trends/math"
-import { shiftISO, todayISO } from "@/lib/dates"
+import { isoFromDate, shiftISO, todayISO } from "@/lib/dates"
 import { errorMessage } from "@/lib/errors"
 import { isOneOf, isRecord } from "@/lib/parse"
 import { supabase } from "@/lib/supabaseClient"
@@ -24,6 +24,7 @@ const MAX_DAYS = 45
 const MAX_SEARCH_RESULTS = 20
 const SNIPPET_LENGTH = 240
 const DEFAULT_COMPLETED_DAYS = 30
+const MAX_COMPLETED_TASKS = 100
 const MAX_WEEKLY_BUCKETS = 26
 const WEEK = 7
 const MONTH = 30
@@ -92,21 +93,22 @@ export const COACH_TOOLS: CoachTool[] = [
 
 type Args = Record<string, unknown>
 
-const LOOKUPS: Record<string, (args: Args, today: string) => Promise<string>> = {
-  get_days: getDays,
-  search_journal: searchJournal,
-  get_tasks: getTasks,
-  get_retro: getRetro,
-  get_trends: getTrends,
-}
+const LOOKUPS = new Map<string, (args: Args, today: string) => Promise<string>>([
+  ["get_days", getDays],
+  ["search_journal", searchJournal],
+  ["get_tasks", getTasks],
+  ["get_retro", getRetro],
+  ["get_trends", getTrends],
+])
 
 /** Runs one lookup. Never throws: failures come back as text starting "Error: ". */
 export async function runCoachTool(name: string, argsJson: string): Promise<string> {
-  if (!Object.hasOwn(LOOKUPS, name)) return `Error: unknown tool "${name}"`
+  const lookup = LOOKUPS.get(name)
+  if (!lookup) return `Error: unknown tool "${name}"`
   try {
     const args: unknown = JSON.parse(argsJson)
     if (!isRecord(args)) throw new Error("arguments must be a JSON object")
-    return await LOOKUPS[name]!(args, todayISO())
+    return await lookup(args, todayISO())
   } catch (err) {
     return `Error: ${errorMessage(err)}`
   }
@@ -164,10 +166,13 @@ export function openTaskLines(tasks: Task[], today: string): string[] {
     .filter((t) => !t.completedAt)
     .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((t) => {
-      const age = daysBetween(t.createdAt.slice(0, 10), today)
+      const age = daysBetween(localDay(t.createdAt), today)
       return `- ${t.text} (${t.scope}, ${t.size}, ${age} days old)`
     })
 }
+
+// The local calendar day of a timestamp, to compare with the local "today".
+const localDay = (timestamp: string) => isoFromDate(new Date(timestamp))
 
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
@@ -223,9 +228,18 @@ async function getTasks(args: Args, today: string): Promise<string> {
     .eq("archived", false)
     .gte("completed_at", since)
     .order("completed_at", { ascending: false })
+    .limit(MAX_COMPLETED_TASKS)
   if (error) throw error
   if (!data.length) return `(no tasks completed since ${since})`
-  return data.map((t) => `- ${t.completed_at?.slice(0, 10)}: ${t.text}`).join("\n")
+  const lines = data.flatMap((t) =>
+    t.completed_at ? [`- ${localDay(t.completed_at)}: ${t.text}`] : [],
+  )
+  if (data.length === MAX_COMPLETED_TASKS) {
+    lines.push(
+      `(cut to the ${MAX_COMPLETED_TASKS} most recently completed; ask with a later "since" for the rest)`,
+    )
+  }
+  return lines.join("\n")
 }
 
 async function getRetro(args: Args): Promise<string> {
@@ -244,7 +258,7 @@ async function getRetro(args: Args): Promise<string> {
     .order("created_at", { ascending: false })
   if (error) throw error
   if (!data.length) return `(no retro written yet for ${area.label})`
-  const dates = data.map((v) => v.created_at.slice(0, 10))
+  const dates = data.map((v) => localDay(v.created_at))
   const index = version === null ? 0 : dates.findIndex((d) => d <= version)
   const doc = data[index]
   if (!doc) {

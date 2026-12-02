@@ -149,6 +149,14 @@ export function reduceVoiceEvent(state: VoiceState, event: unknown, now: string)
     // Spoken audio plays on after the response is done, until
     // output_audio_buffer.stopped; a lookup keeps the model thinking.
     case "response.done": {
+      if (isRecord(event.response) && event.response.status === "failed") {
+        const reason = isRecord(event.response.status_details)
+          ? event.response.status_details.error
+          : null
+        const message = isRecord(reason) ? reason.message : null
+        const error = typeof message === "string" ? message : "The reply failed."
+        return endReply({ ...state, status: "error", error, responding: false }, state, now)
+      }
       const status =
         state.tools.length > 0 || state.status === "speaking" ? state.status : "listening"
       return requestReply(endReply({ ...state, status, responding: false }, state, now))

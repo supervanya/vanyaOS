@@ -225,13 +225,13 @@ export function useVoiceSession(options: {
     return () => close(conn)
   }, [conn])
 
-  // Ends the session when nothing has moved for IDLE_MS: every turn, from
-  // either side, changes the status and restarts the timer.
+  // Ends the session when nothing has moved for IDLE_MS: every event that
+  // changes the state, from either side, restarts the timer.
   useEffect(() => {
     if (!conn) return
     const timer = setTimeout(onIdle, IDLE_MS)
     return () => clearTimeout(timer)
-  }, [conn, state.status])
+  }, [conn, state])
 
   const tool = state.tools.at(-1)
   return {

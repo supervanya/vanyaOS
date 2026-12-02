@@ -149,6 +149,31 @@ describe("get_tasks", () => {
     expect(db.calls).toContainEqual(["gte", ["completed_at", "2026-10-01"]])
   })
 
+  it("dates tasks by the local day, so age is never negative", async () => {
+    // Local 00:30 is the previous UTC day east of UTC; local 23:30 is the next one west of it.
+    vi.mocked(listTasks).mockResolvedValue([
+      task("early", new Date(2026, 11, 2, 0, 30).toISOString()),
+      task("late", new Date(2026, 11, 2, 23, 30).toISOString()),
+    ])
+    expect(await runCoachTool("get_tasks", '{"status":"open"}')).toBe(
+      "- early (week, medium, 0 days old)\n- late (week, medium, 0 days old)",
+    )
+  })
+
+  it("cuts completed tasks to the 100 most recent and says so", async () => {
+    db.result = {
+      data: Array.from({ length: 100 }, (_, i) => ({
+        text: `t${i}`,
+        completed_at: "2026-11-28T09:00:00Z",
+      })),
+      error: null,
+    }
+    const out = await runCoachTool("get_tasks", '{"status":"completed"}')
+    expect(db.calls).toContainEqual(["limit", [100]])
+    expect(out.split("\n")).toHaveLength(101)
+    expect(out.endsWith('ask with a later "since" for the rest)')).toBe(true)
+  })
+
   it("rejects an unknown status", async () => {
     expect(await runCoachTool("get_tasks", '{"status":"later"}')).toMatch(/^Error: "status"/)
   })
