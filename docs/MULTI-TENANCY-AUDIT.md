@@ -29,7 +29,7 @@ function. Drop the plaintext column in the same migration.
 
 ### C2. `scripts/db-mirror-prod.sh` copies all production data — including `auth` — to a laptop
 
-`supabase db dump --linked --data-only --schema auth,public`. With one user this is a convenience.
+`supabase db dump --remote --data-only --schema auth,public`. With one user this is a convenience.
 With other users it is every person's journal (health and mental-health content), every plaintext
 API key, and the auth schema, unencrypted in `/tmp` and in a local Postgres.
 

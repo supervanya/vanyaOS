@@ -93,7 +93,7 @@ jobs:
         with:
           # Keep in step with the `supabase` devDependency, deploy.yml, and the
           # postgres-meta tag below.
-          version: 2.109.0
+          version: 3.5.0
       - run: supabase db start
       # `gen types` ignores SUPABASE_INTERNAL_IMAGE_REGISTRY and pulls
       # postgres-meta from public.ecr.aws, which rate-limits; hand it the ghcr
@@ -104,6 +104,6 @@ jobs:
           image=supabase/postgres-meta:v0.96.1
           docker pull "ghcr.io/$image"
           docker tag "ghcr.io/$image" "public.ecr.aws/$image"
-      - run: supabase gen types typescript --local --schema public > src/lib/database.types.ts
+      - run: supabase gen types typescript --schema public > src/lib/database.types.ts
       - name: Types match the migrations
         run: git diff --exit-code -- src/lib/database.types.ts

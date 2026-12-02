@@ -16,7 +16,7 @@
     "lint:fix": "oxlint --fix",
     "knip": "knip",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run knip",
-    "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts",
+    "db:types": "supabase gen types typescript --schema public > src/lib/database.types.ts",
     "db:mirror": "bash scripts/db-mirror-prod.sh"
   },
   "dependencies": {
@@ -65,7 +65,7 @@
     "oxlint-tsgolint": "^7.0.2002",
     "prettier": "^3.9.8",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "supabase": "^2.109.0",
+    "supabase": "^3.5.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^7.0.2",
     "vite": "^8.0.0",

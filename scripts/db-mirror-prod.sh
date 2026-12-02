@@ -20,7 +20,7 @@ trap 'rm -f "$DUMP_FILE"' EXIT
 echo "==> Dumping data from linked production project..."
 # Only auth + public: storage's internal tables aren't writable by the local
 # postgres role, and this app doesn't use storage.
-bunx supabase db dump --linked --data-only --use-copy --schema auth,public -f "$DUMP_FILE"
+bunx supabase db dump --remote --data-only --use-copy --schema auth,public -f "$DUMP_FILE"
 
 echo "==> Resetting local database (wipes local data, re-applies migrations)..."
 bunx supabase db reset --no-seed
