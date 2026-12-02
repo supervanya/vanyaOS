@@ -37,7 +37,7 @@ type Body = {
   tools?: object[]
 }
 
-const REALTIME_MODEL = "gpt-realtime-2.1"
+const REALTIME_MODEL = "gpt-realtime-2.1-mini"
 const REALTIME_VOICE = "marin"
 const TRANSCRIPTION_MODEL = "gpt-transcribe"
 const TURN_DETECTION = "semantic_vad"
