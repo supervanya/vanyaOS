@@ -45,6 +45,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"coach_messages": {
+                  Row: {
+                    "content": string,"created_at": string,"id": string,"role": string,"spoken": boolean,"thread_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": string,"created_at"?: string,"id": string,"role": string,"spoken"?: boolean,"thread_id": string,"user_id"?: string
+                  }
+                  Update: {
+                    "content"?: string,"created_at"?: string,"id"?: string,"role"?: string,"spoken"?: boolean,"thread_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "coach_messages_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "coach_threads"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coach_threads": {
+                  Row: {
+                    "archived": boolean,"created_at": string,"id": string,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived"?: boolean,"created_at"?: string,"id"?: string,"title": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "archived"?: boolean,"created_at"?: string,"id"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"entries": {
                   Row: {
                     "created_at": string,"entry_date": string,"id": string,"intention": string,"intention_lived": string | null,"reflection": string,"theme": string | null,"updated_at": string,"user_id": string
