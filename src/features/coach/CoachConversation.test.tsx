@@ -107,7 +107,42 @@ describe("CoachConversation", () => {
     fireEvent.change(box, { target: { value: "what now?" } })
     fireEvent.click(screen.getByLabelText("Send"))
     await waitFor(() => expect(sendText).toHaveBeenCalled())
+    await sendText.mock.results[0]?.value
+    await waitFor(() => expect(screen.getByLabelText("Send")).toHaveProperty("disabled", false))
     expect((box as HTMLTextAreaElement).value).toBe("what now?")
+  })
+
+  it("ignores a second Enter while the first send is pending", async () => {
+    let resolve: (sent: boolean) => void = () => undefined
+    sendText.mockReturnValueOnce(new Promise<boolean>((r) => (resolve = r)))
+    setup()
+    const box = screen.getByLabelText("Message")
+    fireEvent.change(box, { target: { value: "hi" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.click(screen.getByLabelText("Send"))
+    expect(sendText).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText("Send")).toHaveProperty("disabled", true)
+    resolve(true)
+    await waitFor(() => expect(screen.getByLabelText("Send")).toHaveProperty("disabled", false))
+  })
+
+  it("keeps text typed during the wait when the send succeeds", async () => {
+    let resolve: (sent: boolean) => void = () => undefined
+    sendText.mockReturnValueOnce(new Promise<boolean>((r) => (resolve = r)))
+    setup()
+    const box = screen.getByLabelText("Message") as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "hi" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.change(box, { target: { value: "hi, and also" } })
+    resolve(true)
+    await waitFor(() => expect(screen.getByLabelText("Send")).toHaveProperty("disabled", false))
+    expect(box.value).toBe("hi, and also")
+  })
+
+  it("shows Connecting… while the session connects", () => {
+    setup({ status: "connecting" })
+    expect(screen.getByText("Connecting…")).toBeTruthy()
   })
 
   it("sends on Enter, but not on Shift+Enter or during IME composition", async () => {

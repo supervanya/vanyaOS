@@ -19,6 +19,7 @@ import type { VoiceStatus, VoiceTurn } from "./voice"
 import { useVoiceSession } from "./useVoiceSession"
 
 const STATUS_LINE: Partial<Record<VoiceStatus, string>> = {
+  connecting: "Connecting…",
   listening: "Listening…",
   thinking: "Thinking…",
   speaking: "Speaking…",
@@ -29,6 +30,7 @@ export function CoachConversation({ threadId }: { threadId: string }) {
   const messagesQuery = coachMessagesQuery(threadId)
   const { data: messages } = useSuspenseQuery(messagesQuery)
   const [draft, setDraft] = useState("")
+  const [sending, setSending] = useState(false)
   const draftRef = useAutoGrow(draft)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -79,9 +81,13 @@ export function CoachConversation({ threadId }: { threadId: string }) {
 
   async function send() {
     const text = draft.trim()
-    if (!text) return
-    // Keep the text when it could not be sent, so it can be sent again.
-    if (await voice.sendText(text)) setDraft("")
+    if (!text || sending) return
+    setSending(true)
+    // Keep the text when it could not be sent, so it can be sent again; keep
+    // anything typed while waiting.
+    const sent = await voice.sendText(text)
+    setSending(false)
+    if (sent) setDraft((current) => (current.trim() === text ? "" : current))
   }
 
   return (
@@ -115,7 +121,7 @@ export function CoachConversation({ threadId }: { threadId: string }) {
           </div>
         )}
         {voice.activity && <p className="text-xs text-muted-foreground">{voice.activity}</p>}
-        {voice.micOn && STATUS_LINE[voice.status] && (
+        {(voice.micOn || voice.status === "connecting") && STATUS_LINE[voice.status] && (
           <p className="text-xs text-muted-foreground">{STATUS_LINE[voice.status]}</p>
         )}
         {voice.status === "error" && (
@@ -148,7 +154,13 @@ export function CoachConversation({ threadId }: { threadId: string }) {
             "bg-input/30 p-2.5 text-[13px] outline-none focus-visible:border-ring",
           )}
         />
-        <Button size="icon" variant="outline" aria-label="Send" onClick={() => void send()}>
+        <Button
+          size="icon"
+          variant="outline"
+          aria-label="Send"
+          disabled={sending}
+          onClick={() => void send()}
+        >
           <Send />
         </Button>
         {voice.micOn ? (
