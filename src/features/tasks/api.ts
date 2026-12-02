@@ -15,6 +15,7 @@ export type Task = {
   text: string
   completedAt: string | null
   sortOrder: number
+  createdAt: string
 }
 
 // The 1-3-5 rule: weekly caps per size, counted over scope today+week,
@@ -27,7 +28,7 @@ export const CAPS: Record<TaskSize, number> = { big: 1, medium: 3, small: 5 }
 
 type TaskRow = Pick<
   Tables<"tasks">,
-  "id" | "scope" | "size" | "text" | "completed_at" | "sort_order"
+  "id" | "scope" | "size" | "text" | "completed_at" | "sort_order" | "created_at"
 >
 
 const taskFromRow = (r: TaskRow): Task => ({
@@ -37,6 +38,7 @@ const taskFromRow = (r: TaskRow): Task => ({
   text: r.text,
   completedAt: r.completed_at,
   sortOrder: r.sort_order,
+  createdAt: r.created_at,
 })
 
 // Open tasks plus recently completed ones (completed stay visible on the board
@@ -45,7 +47,7 @@ export async function listTasks(): Promise<Task[]> {
   const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString()
   const { data, error } = await supabase
     .from("tasks")
-    .select("id, scope, size, text, completed_at, sort_order")
+    .select("id, scope, size, text, completed_at, sort_order, created_at")
     .eq("archived", false)
     .or(`completed_at.is.null,completed_at.gte.${weekAgo}`)
     .order("sort_order")
@@ -57,7 +59,15 @@ export async function listTasks(): Promise<Task[]> {
 // The id comes from the client (newTask) so the list can show the task before
 // the insert lands, under the id it will keep.
 export function newTask(text: string, scope: TaskScope, size: TaskSize): Task {
-  return { id: crypto.randomUUID(), scope, size, text, completedAt: null, sortOrder: 0 }
+  return {
+    id: crypto.randomUUID(),
+    scope,
+    size,
+    text,
+    completedAt: null,
+    sortOrder: 0,
+    createdAt: new Date().toISOString(),
+  }
 }
 
 export async function addTask(task: Task): Promise<void> {
