@@ -17,7 +17,7 @@ If the dump is empty, ask the user to paste their notes and stop.
 
 **2. Check for existing issues.** Run `gh issue list --state all --limit 100` and skip anything already filed. Mention what you skipped.
 
-**3. Classify each item** per the conventions in @CLAUDE.md:
+**3. Classify each item** per the issue conventions in AGENTS.md:
 - one `type/` label — `type/bug`, `type/polish`, `type/feature`, or `type/chore`
 - one `size/` label — `size/xs` (<30min), `size/s` (~1h), `size/m` (a session), `size/l` (multiple sessions)
 - a milestone — `M5`, `M6`, `M7`, `M8`, or `Backlog`, matching @docs/ROADMAP.md
