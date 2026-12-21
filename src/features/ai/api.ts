@@ -63,6 +63,16 @@ async function invokeCoachFunction(
   return data
 }
 
+/** Mints a short-lived OpenAI Realtime client secret for a browser WebRTC session. */
+export async function createVoiceSession(
+  instructions: string,
+  tools: readonly object[],
+): Promise<string> {
+  const data = await invokeCoachFunction({ action: "voice-session", instructions, tools })
+  if (typeof data.clientSecret !== "string") throw new Error("ai-coach returned no client secret")
+  return data.clientSecret
+}
+
 export async function getAiSettings(): Promise<AiSettings | null> {
   // Deliberately NOT selecting api_key — the key value must never reach the
   // browser (it would sit in the network response and client memory). The

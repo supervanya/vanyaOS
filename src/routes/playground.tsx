@@ -7,6 +7,7 @@ import confetti from "canvas-confetti"
 import { cn } from "@/lib/utils"
 import { MetricSlider } from "@/features/entries/MetricSlider"
 import { SliderDiagnostics } from "@/features/playground/SliderDiagnostics"
+import { VoiceOrbDemo } from "@/features/playground/VoiceOrbDemo"
 
 export const Route = createFileRoute("/playground")({ component: Playground })
 
@@ -326,7 +327,14 @@ function Playground() {
         <ArrowLeft size={14} /> Back to reflection
       </Link>
 
-      <h1 className="text-lg font-semibold">Native scroll lock playground</h1>
+      <h1 className="text-lg font-semibold">Voice orb playground</h1>
+      <p className="text-xs text-muted-foreground">
+        Who is talking in a voice session. The blue ring of bars is you, the glowing amber shape is
+        the assistant. It moves with a pretend voice until you switch on the microphone.
+      </p>
+      <VoiceOrbDemo />
+
+      <h2 className="text-lg font-semibold">Native scroll lock playground</h2>
       <p className="text-xs text-muted-foreground">
         Start on the track or thumb. Drag sideways, then down without lifting. The value should
         change and the page should stay still. Start a fresh swipe vertically to scroll the page. To

@@ -41,23 +41,29 @@ export type IntakeData = {
 
 type IntakeConfig = Pick<LoadedConfig, "metrics" | "habits" | "metricRowId" | "habitRowId">
 
-export async function buildIntakeSignal(sinceISO: string | null): Promise<string> {
+export function buildIntakeSignal(sinceISO: string | null): Promise<string> {
   const window = intakeWindow(sinceISO, todayISO())
-  const days = await fetchDays(window.since)
-  if (!days.length) return formatIntakeSignal(window.label, emptyData, emptyConfig)
+  return buildSignal(window.label, window.since)
+}
+
+/** The signal for `since` through `until` (both YYYY-MM-DD, inclusive); open-ended without `until`. */
+export async function buildSignal(label: string, since: string, until?: string): Promise<string> {
+  const days = await fetchDays(since, until)
+  if (!days.length) return formatIntakeSignal(label, emptyData, emptyConfig)
   const [config, data] = await Promise.all([loadConfig(), fetchChildRows(days)])
-  return formatIntakeSignal(window.label, data, config)
+  return formatIntakeSignal(label, data, config)
 }
 
 const emptyData: IntakeData = { days: [], values: [], habits: [], wellness: [] }
 const emptyConfig: IntakeConfig = { metrics: [], habits: [], metricRowId: {}, habitRowId: {} }
 
-async function fetchDays(since: string): Promise<IntakeDay[]> {
-  const { data, error } = await supabase
+async function fetchDays(since: string, until?: string): Promise<IntakeDay[]> {
+  let query = supabase
     .from("entries")
     .select("id, entry_date, reflection, intention, intention_lived")
     .gte("entry_date", since)
-    .order("entry_date")
+  if (until) query = query.lte("entry_date", until)
+  const { data, error } = await query.order("entry_date")
   if (error) throw error
   return data.map((r) => ({
     id: r.id,

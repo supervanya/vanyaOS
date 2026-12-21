@@ -8,6 +8,9 @@
 //   { action: "list-models", provider?, apiKey? }                         -> { models: string[] }
 //     (provider/apiKey override supports listing BEFORE settings are saved;
 //      otherwise the stored settings are used)
+//   { action: "voice-session", instructions, tools }                      -> { clientSecret }
+//     (mints a short-lived OpenAI Realtime secret so the browser can open a
+//      WebRTC session without ever seeing the stored key; OpenAI only)
 //
 // Chat goes through the AI SDK (one generateText call instead of hand-rolled
 // per-provider adapters). Model listing is hand-rolled because the SDK doesn't
@@ -24,13 +27,20 @@ import { createGoogleGenerativeAI } from "npm:@ai-sdk/google@2"
 
 type Msg = { role: "user" | "assistant"; content: string }
 type Body = {
-  action?: "chat" | "list-models"
+  action?: "chat" | "list-models" | "voice-session"
   system?: string
   messages?: Msg[]
   maxTokens?: number
   provider?: string
   apiKey?: string
+  instructions?: string
+  tools?: object[]
 }
+
+const REALTIME_MODEL = "gpt-realtime-2.1-mini"
+const REALTIME_VOICE = "marin"
+const TRANSCRIPTION_MODEL = "gpt-transcribe"
+const TURN_DETECTION = "semantic_vad"
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -152,6 +162,45 @@ Deno.serve(async (req) => {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Model listing failed"
       return json({ error: msg }, msg === "Settings lookup failed" ? 500 : 502)
+    }
+  }
+
+  if (body.action === "voice-session") {
+    let s
+    try {
+      s = await stored()
+    } catch {
+      return json({ error: "Settings lookup failed" }, 500)
+    }
+    if (!s) return json({ error: "No AI provider configured — set one up in Settings → AI." }, 400)
+    if (s.provider !== "openai") {
+      return json({ error: "Voice needs OpenAI as the provider in Settings → AI." }, 400)
+    }
+    try {
+      const res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${s.api_key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session: {
+            type: "realtime",
+            model: REALTIME_MODEL,
+            instructions: body.instructions,
+            tools: body.tools ?? [],
+            audio: {
+              input: {
+                transcription: { model: TRANSCRIPTION_MODEL, language: "en" },
+                turn_detection: { type: TURN_DETECTION },
+              },
+              output: { voice: REALTIME_VOICE },
+            },
+          },
+        }),
+      })
+      if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 200)}`)
+      const data = await res.json()
+      return json({ clientSecret: data.value })
+    } catch (err) {
+      return json({ error: err instanceof Error ? err.message : "Provider call failed" }, 502)
     }
   }
 
