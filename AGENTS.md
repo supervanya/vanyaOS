@@ -4,7 +4,7 @@ A personal life-OS PWA: a React 19 SPA on Vite 8 with TanStack Router (file-base
 
 ```bash
 bun --bun run dev     # dev server on :3000
-bun run check         # format check + lint + typecheck — run before saying you're done
+bun run check         # format check + lint + typecheck + knip (unused code) — run before saying you're done
 bun run test          # vitest
 bun --bun run build   # production build
 bun run format        # Prettier, whole repo
@@ -12,7 +12,7 @@ bun run lint:fix      # Oxlint auto-fixes
 bun run db:types      # regenerate src/lib/database.types.ts from the local Supabase stack
 ```
 
-Git hooks (Lefthook, installed by `bun install`) lint, format and typecheck every commit and run the tests before every push; CI runs the same checks on every PR and they must pass to merge. Don't bypass them with `--no-verify` or `LEFTHOOK=0` — fix what they report.
+Git hooks (Lefthook, installed by `bun install`) lint, format and typecheck every commit and run the tests before every push. CI runs those on every PR, plus knip, a production build, an Edge Function typecheck and a check that the DB types match the migrations; all must pass to merge. Don't bypass them with `--no-verify` or `LEFTHOOK=0` — fix what they report.
 
 ## Where code goes
 
